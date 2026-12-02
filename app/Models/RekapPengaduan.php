@@ -17,6 +17,8 @@ class RekapPengaduan extends Model
         'disusun_at' => 'datetime',
         'diserahkan_at' => 'datetime',
         'diterima_at' => 'datetime',
+        'batas_keputusan_at' => 'datetime',
+        'otomatis' => 'boolean',
     ];
 
     public function pembuat(): BelongsTo

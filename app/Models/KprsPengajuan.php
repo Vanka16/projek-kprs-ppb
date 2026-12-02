@@ -22,6 +22,9 @@ class KprsPengajuan extends Model
         'diajukan_validasi_at' => 'datetime',
         'divalidasi_at' => 'datetime',
         'selesai_at' => 'datetime',
+        'kuota_dicek_at' => 'datetime',
+        'pengingat_dikirim_at' => 'datetime',
+        'pengingat_ditindaklanjuti_at' => 'datetime',
     ];
 
     public function mahasiswa(): BelongsTo

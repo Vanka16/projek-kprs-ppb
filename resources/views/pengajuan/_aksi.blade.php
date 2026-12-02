@@ -77,6 +77,14 @@
                 </form> @break
             @case('T5')
             @case('T24')
+                @php $kpx = $kode === 'T24' ? $p->pengaduan?->rekap?->keputusan : null; @endphp
+                @if ($kpx && $kpx->notifikasi_dikirim_at)
+                    <div class="rounded-lg px-3 py-2 text-sm {{ $kpx->keputusan === 'diterima' ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900' }}">
+                        <strong>Notifikasi hasil pengaduan (Siakad):</strong>
+                        @if ($kpx->keputusan === 'diterima') Pengaduan disetujui dan kelas sudah tersedia — silakan ubah KPRS Anda.
+                        @else Pengaduan ditolak. <br>Alasan: {{ $kpx->catatan_penolakan }}<br>Alternatif: {{ $kpx->alternatif_penolakan }}<br>Pilih kelas lain / semester berikutnya lalu isi KPRS.@endif
+                    </div>
+                @endif
                 <form method="POST" action="{{ $f('mahasiswa.langkah', strtolower($kode)) }}" class="space-y-3">@csrf
                     <div><label class="label">Kelas yang diambil</label>
                         <select name="kelas_id" class="input">
@@ -90,11 +98,25 @@
                     <button class="btn-primary">Simpan KPRS di Siakad</button>
                 </form> @break
             @case('T6')
+                @if (\App\Services\SiakadOtomatis::aktif())
+                <form method="POST" action="{{ $f('mahasiswa.langkah', 's02') }}" class="space-y-3">@csrf
+                    <p class="rounded-lg bg-teal-50 px-3 py-2 text-xs text-teal-900">Form baku terintegrasi Siakad: data berikut terisi otomatis dan langsung direkap per kelas untuk Koorprodi.</p>
+                    <div class="grid gap-3 md:grid-cols-2">
+                        <div><label class="label">NIM</label><input class="input bg-slate-50" value="{{ $p->mahasiswa->nim_nip }}" readonly></div>
+                        <div><label class="label">Mata kuliah & kelas</label><input class="input bg-slate-50" value="{{ $p->kelasTujuan?->label() }}" readonly></div>
+                        <div><label class="label">Jenis kendala</label><input class="input bg-slate-50" value="{{ $p->jenis_kendala === 'bentrok' ? 'Jadwal bentrok' : 'Kelas penuh' }}" readonly></div>
+                        <div><label class="label">MK yang bentrok</label><input name="mk_bentrok" class="input" value="{{ old('mk_bentrok', $p->mk_bentrok) }}"></div>
+                    </div>
+                    <div><label class="label">Alasan / keterangan</label><textarea name="alasan" rows="3" class="input" required>{{ old('alasan', $p->keterangan) }}</textarea></div>
+                    <button class="btn-primary">Kirim pengaduan lewat Siakad</button>
+                </form>
+                @else
                 <form method="POST" action="{{ $f('mahasiswa.langkah', 't6') }}" class="space-y-3">@csrf
                     <div><label class="label">Saluran penyampaian (mis. WhatsApp, langsung)</label><input name="saluran" class="input" value="{{ old('saluran') }}" required></div>
                     <div><label class="label">Isi pengaduan awal</label><textarea name="isi_pengaduan_awal" rows="3" class="input" required>{{ old('isi_pengaduan_awal') }}</textarea></div>
                     <button class="btn-primary">Sampaikan ke HIMATIF</button>
-                </form> @break
+                </form>
+                @endif @break
             @case('T7')
                 <p class="mb-3 text-sm text-slate-600">Pengaduan awal ({{ $p->pengaduan->saluran }}): {{ $p->pengaduan->isi_pengaduan_awal }}</p>
                 <form method="POST" action="{{ $f('himatif.langkah', 't7') }}">@csrf<button class="btn-primary">Terima pengaduan & bagikan form</button></form> @break

@@ -39,7 +39,7 @@ class Bpmn
 
     public static function roleLabel(?string $role): string
     {
-        return self::roles()[$role] ?? (string) $role;
+        return self::roles()[$role] ?? BpmnToBe::LANE_LABEL[$role] ?? (string) $role;
     }
 
     public static function poolOf(string $role): string
@@ -66,7 +66,7 @@ class Bpmn
 
     public static function element(string $kode): array
     {
-        return self::elements()[$kode] ?? ['kode' => $kode, 'nama' => $kode, 'tipe' => 'task', 'lane' => '', 'tahap' => 0];
+        return self::elements()[$kode] ?? BpmnToBe::elements()[$kode] ?? ['kode' => $kode, 'nama' => $kode, 'tipe' => 'task', 'lane' => '', 'tahap' => 0];
     }
 
     public static function nama(string $kode): string

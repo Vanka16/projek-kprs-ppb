@@ -53,6 +53,33 @@ class HimatifController extends Controller
         return back()->with('success', $pesan);
     }
 
+    /** S12 — Membantu Menyebarluaskan Pengumuman Hasil (Opsional) */
+    public function pengumuman()
+    {
+        return view('himatif.pengumuman', [
+            'daftar' => KeputusanPengaduan::with('rekap.pengaduan.mahasiswa')
+                ->whereNotNull('notifikasi_dikirim_at')->latest('notifikasi_dikirim_at')->get(),
+        ]);
+    }
+
+    public function pengumumanStore(Request $request, KeputusanPengaduan $keputusan): RedirectResponse
+    {
+        $d = $request->validate(['pengumuman' => ['required', 'string', 'max:2000']]);
+        if (! $keputusan->notifikasi_dikirim_at) {
+            $this->flow->gagal('Hasil keputusan belum diumumkan oleh Siakad.');
+        }
+        DB::transaction(function () use ($d, $keputusan, $request) {
+            $keputusan->update(['pengumuman' => $d['pengumuman'], 'pengumuman_diteruskan_at' => now(), 'himatif_menerima_at' => now()]);
+            $this->flow->langkahKeputusan($keputusan, 'S12', $request->user(), null, $d['pengumuman']);
+            $this->flow->langkahKeputusan($keputusan, 'S13', $request->user());
+            foreach ($keputusan->kasus() as $p) {
+                $this->flow->pesan('S12', 'S11', $p, Bpmn::MAHASISWA, $p->mahasiswa_id, 'Pengumuman dari HIMATIF', $d['pengumuman']);
+            }
+        });
+
+        return back()->with('success', 'Pengumuman disebarluaskan ke mahasiswa terkait.');
+    }
+
     /** T7 — Menerima Pengaduan & Membagikan Form Pengaduan */
     private function t7(Request $r, KprsPengajuan $p): string
     {

@@ -14,6 +14,8 @@ class KeputusanPengaduan extends Model
     protected $casts = [
         'rekomendasi' => 'array',
         'pengaturan' => 'array',
+        'kriteria_hasil' => 'array',
+        'notifikasi_dikirim_at' => 'datetime',
         'analisis_at' => 'datetime',
         'keputusan_at' => 'datetime',
         'catatan_penolakan_at' => 'datetime',

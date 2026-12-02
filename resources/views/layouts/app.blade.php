@@ -19,14 +19,18 @@
     if ($u->role === 'mahasiswa') {
         $menu[] = ['Pengajuan KPRS', 'mahasiswa.pengajuan.index', 'mahasiswa.pengajuan.*', 'clipboard'];
         $menu[] = ['KRS Saya', 'mahasiswa.krs', 'mahasiswa.krs', 'document'];
+        $menu[] = ['Kuota & Jadwal Kelas', 'siakad.kelas', 'siakad.kelas', 'building'];
     } elseif ($u->role === 'dosen_wali') {
         $menu[] = ['Mahasiswa Bimbingan', 'dosenwali.bimbingan', 'dosenwali.bimbingan', 'users'];
+        $menu[] = ['Validasi Tertunda', 'dosenwali.tertunda', 'dosenwali.tertunda', 'clock'];
         $menu[] = ['Penutupan Masa KPRS', 'dosenwali.penutupan', 'dosenwali.penutupan', 'flag'];
         $menu[] = ['KPRS Susulan', 'susulan.index', 'susulan.index', 'clock'];
         $menu[] = ['Data Kelas', 'siakad.kelas', 'siakad.kelas', 'building'];
     } elseif ($u->role === 'himatif') {
         $menu[] = ['Pengaduan Mahasiswa', 'himatif.pengaduan', 'himatif.pengaduan', 'chat'];
         $menu[] = ['Rekapitulasi', 'rekap.index', 'rekap.*', 'folder'];
+        $menu[] = ['Pengumuman Hasil', 'himatif.pengumuman', 'himatif.pengumuman', 'mail'];
+        $menu[] = ['Data Kelas', 'siakad.kelas', 'siakad.kelas', 'building'];
     } elseif ($u->role === 'koorprodi') {
         $menu[] = ['Rekapitulasi & Keputusan', 'rekap.index', 'rekap.*', 'folder'];
         $menu[] = ['KPRS Susulan', 'susulan.index', 'susulan.index', 'clock'];

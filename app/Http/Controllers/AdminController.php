@@ -10,6 +10,7 @@ use App\Models\RencanaStudi;
 use App\Models\SusulanKprs;
 use App\Models\User;
 use App\Services\KprsFlow;
+use App\Services\SiakadOtomatis;
 use App\Support\Bpmn;
 use App\Support\PengaturanKelas;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +23,7 @@ class AdminController extends Controller
     private const LANGKAH_KEPUTUSAN = ['t16', 't17', 't18', 't19'];
     private const LANGKAH_MASA = ['e4', 't31'];
 
-    public function __construct(private KprsFlow $flow)
+    public function __construct(private KprsFlow $flow, private SiakadOtomatis $siakad)
     {
     }
 
@@ -139,7 +140,14 @@ class AdminController extends Controller
         $this->flow->wajibPosisiKeputusan($k, 'T18');
         $ringkas = PengaturanKelas::terapkan($k->pengaturan ?? [], $k);
         $k->update(['database_diupdate_at' => now()]);
-        $this->flow->langkahKeputusan($k, 'T18', $r->user(), null, implode('; ', $ringkas), 'T19');
+        $toBe = SiakadOtomatis::aktif();
+        $this->flow->langkahKeputusan($k, 'T18', $r->user(), null, implode('; ', $ringkas), $toBe ? null : 'T19');
+        if ($toBe) {
+            // TO-BE: Siakad memperbarui database & mengirim notifikasi hasil otomatis (tanpa T19–T22 manual)
+            $this->siakad->notifikasiHasilPengaturan($k->fresh(), implode('; ', $ringkas));
+
+            return 'Database Siakad diperbarui: ' . implode('; ', $ringkas) . '. Notifikasi hasil terkirim otomatis ke mahasiswa.';
+        }
 
         return 'Database Siakad diperbarui: ' . implode('; ', $ringkas) . '.';
     }

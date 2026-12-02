@@ -36,7 +36,7 @@ Route::middleware('auth')->group(function () use ($role) {
     // Umum (semua lane)
     Route::get('dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('siakad/kelas', [SiakadController::class, 'kelas'])
-        ->middleware($role('koorprodi', 'dosen_wali', 'admin_akademik'))->name('siakad.kelas');
+        ->middleware($role('mahasiswa', 'himatif', 'koorprodi', 'dosen_wali', 'admin_akademik'))->name('siakad.kelas'); // S01 mahasiswa cek kuota & jadwal
     Route::get('pesan', [PesanController::class, 'index'])->name('pesan.index');
     Route::get('pesan/{pesan}', [PesanController::class, 'baca'])->name('pesan.baca');
     Route::get('pengajuan/{pengajuan}', [PengajuanController::class, 'show'])->name('pengajuan.show');
@@ -65,6 +65,7 @@ Route::middleware('auth')->group(function () use ($role) {
     Route::middleware($role('dosen_wali'))->prefix('dosen-wali')->name('dosenwali.')->group(function () {
         Route::get('bimbingan', [DosenWaliController::class, 'bimbingan'])->name('bimbingan');
         Route::post('pengajuan/{pengajuan}/{langkah}', [DosenWaliController::class, 'langkah'])->name('langkah');   // T2, T3, T29
+        Route::get('tertunda', [DosenWaliController::class, 'tertunda'])->name('tertunda');                                   // S22
         Route::get('penutupan', [DosenWaliController::class, 'penutupan'])->name('penutupan');
         Route::post('penutupan/{masa}/{langkah}', [DosenWaliController::class, 'langkahPenutupan'])->name('penutupan.langkah'); // T32, T33
     });
@@ -73,6 +74,8 @@ Route::middleware('auth')->group(function () use ($role) {
     Route::middleware($role('himatif'))->prefix('himatif')->name('himatif.')->group(function () {
         Route::get('pengaduan', [HimatifController::class, 'pengaduan'])->name('pengaduan');
         Route::post('pengajuan/{pengajuan}/{langkah}', [HimatifController::class, 'langkahKasus'])->name('langkah');      // T7
+        Route::get('pengumuman', [HimatifController::class, 'pengumuman'])->name('pengumuman');                           // S12 (opsional)
+        Route::post('pengumuman/{keputusan}', [HimatifController::class, 'pengumumanStore'])->name('pengumuman.store');
         Route::post('rekap', [HimatifController::class, 'rekapStore'])->name('rekap.store');                              // T9
         Route::post('rekap/{rekap}/t10', [HimatifController::class, 'rekapT10'])->name('rekap.t10');                      // T10
         Route::post('keputusan/{keputusan}/{langkah}', [HimatifController::class, 'langkahKeputusan'])->name('keputusan'); // T20, T21, T22

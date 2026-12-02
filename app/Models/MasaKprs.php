@@ -12,6 +12,7 @@ class MasaKprs extends Model
     protected $fillable = [
         'nama', 'tahun_ajaran', 'semester', 'tanggal_mulai', 'tanggal_selesai',
         'status', 'batas_waktu_tercapai_at', 'ditutup_at', 'ditutup_oleh',
+        'pengingat_hari', 'pengingat_dikirim_at',
     ];
 
     protected $casts = [
@@ -19,6 +20,7 @@ class MasaKprs extends Model
         'tanggal_selesai' => 'datetime',
         'batas_waktu_tercapai_at' => 'datetime',
         'ditutup_at' => 'datetime',
+        'pengingat_dikirim_at' => 'datetime',
     ];
 
     public function pengajuan(): HasMany

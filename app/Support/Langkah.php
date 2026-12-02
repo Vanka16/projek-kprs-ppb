@@ -61,7 +61,7 @@ class Langkah
 
     public static function judul(string $kode): string
     {
-        return self::JUDUL[$kode] ?? $kode;
+        return self::JUDUL[$kode] ?? BpmnToBe::elements()[$kode]['nama'] ?? $kode;
     }
 
     /** Tahapan yang tampil pada halaman kasus. */

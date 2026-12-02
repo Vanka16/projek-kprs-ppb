@@ -1,6 +1,6 @@
 @extends('layouts.app')
 @section('title', $rekap->kode)
-@section('subtitle', 'File Rekapitulasi Pengaduan · disusun HIMATIF ' . $rekap->disusun_at->format('d M Y H:i'))
+@section('subtitle', 'File Rekapitulasi Pengaduan · ' . ($rekap->otomatis ? 'direkap otomatis oleh Siakad' : 'disusun HIMATIF') . ' ' . $rekap->disusun_at->format('d M Y H:i'))
 
 @section('content')
 @php
@@ -27,6 +27,7 @@
         @if ($k && $k->status !== 'berjalan')
             <p class="text-sm text-slate-600">
                 @if ($k->status === 'terhenti') Pengaduan ditolak; proses berhenti di HIMATIF.
+                @elseif ($k->notifikasi_dikirim_at) Siakad telah mengirim notifikasi hasil ({{ $k->keputusan === 'diterima' ? 'disetujui' : 'ditolak + alternatif' }}) ke mahasiswa. Proses per mahasiswa dilanjutkan.
                 @else Pengumuman telah diteruskan ke mahasiswa. Proses per mahasiswa dilanjutkan.@endif
             </p>
         @elseif (! $giliran)
@@ -39,6 +40,26 @@
                     <form method="POST" action="{{ route('koorprodi.rekap.t11', $rekap) }}">@csrf<button class="btn-primary">Terima data rekapitulasi</button></form> @break
                 @case('T12')
                     <form method="POST" action="{{ $fk('koorprodi.keputusan', 't12') }}" class="space-y-3">@csrf
+                        @if (\App\Services\SiakadOtomatis::aktif())
+                            <div class="rounded-lg bg-teal-50 px-3 py-2 text-sm text-teal-900">
+                                <strong>Ringkasan Siakad:</strong> {{ $rekap->pengaduan->count() }} pengaduan pada kelas ini.
+                                @if ($rekap->batas_keputusan_at) Batas keputusan: <strong>{{ $rekap->batas_keputusan_at->format('d M Y H:i') }}</strong>@if ($rekap->batas_keputusan_at->isPast()) <span class="font-bold text-rose-700">(terlewat)</span>@endif @endif
+                            </div>
+                            <div>
+                                <div class="label">Kriteria tertulis kelayakan</div>
+                                <div class="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                                    @foreach (\App\Models\KriteriaPengaduan::aktifUrut() as $kr)
+                                        <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+                                            <span><strong>{{ $kr->nama }}</strong><br><span class="text-xs text-slate-500">{{ $kr->keterangan }}</span></span>
+                                            <span class="flex gap-4">
+                                                <label class="flex items-center gap-1"><input type="radio" name="kriteria[{{ $kr->id }}]" value="ya" required> Terpenuhi</label>
+                                                <label class="flex items-center gap-1"><input type="radio" name="kriteria[{{ $kr->id }}]" value="tidak"> Tidak</label>
+                                            </span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                         <div><label class="label">Hasil filtering & analisis kebutuhan kelas</label><textarea name="analisis" rows="4" class="input" required>{{ old('analisis') }}</textarea></div>
                         <button class="btn-primary">Simpan analisis</button>
                     </form> @break
@@ -49,10 +70,22 @@
                         <button class="btn-primary">Putuskan</button>
                     </form> @break
                 @case('T13')
+                    @if (\App\Services\SiakadOtomatis::aktif())
+                    <form method="POST" action="{{ $fk('koorprodi.keputusan', 't13') }}" class="space-y-3">@csrf
+                        <div><label class="label">Templat penolakan (alasan & alternatif akan terisi dari templat)</label>
+                            <select name="template_id" class="input"><option value="">— tulis sendiri —</option>
+                                @foreach (\App\Models\TemplatePenolakan::where('aktif', true)->get() as $tp)<option value="{{ $tp->id }}" @selected(old('template_id') == $tp->id)>{{ $tp->judul }}</option>@endforeach
+                            </select></div>
+                        <div><label class="label">Alasan penolakan (kosongkan untuk memakai templat)</label><textarea name="catatan_penolakan" rows="2" class="input">{{ old('catatan_penolakan') }}</textarea></div>
+                        <div><label class="label">Alternatif untuk mahasiswa (kosongkan untuk memakai templat)</label><textarea name="alternatif_penolakan" rows="2" class="input">{{ old('alternatif_penolakan') }}</textarea></div>
+                        <button class="btn-red">Tolak & kirim notifikasi otomatis ke mahasiswa</button>
+                    </form>
+                    @else
                     <form method="POST" action="{{ $fk('koorprodi.keputusan', 't13') }}" class="space-y-3">@csrf
                         <div><label class="label">Catatan penolakan pengaduan</label><textarea name="catatan_penolakan" rows="3" class="input" required>{{ old('catatan_penolakan') }}</textarea></div>
                         <button class="btn-red">Kirim catatan penolakan ke HIMATIF</button>
-                    </form> @break
+                    </form>
+                    @endif @break
                 @case('T14')
                     <form method="POST" action="{{ $fk('koorprodi.keputusan', 't14') }}" class="space-y-3">@csrf
                         @include('rekap._baris', ['prefix' => 'rek', 'kelasTarget' => $kelasTarget, 'nilai' => []])
@@ -113,7 +146,10 @@
             <h2 class="text-base font-bold text-slate-900">Keputusan Koorprodi</h2>
             @if ($k->analisis)<div><div class="label">Analisis</div><p class="text-sm">{{ $k->analisis }}</p></div>@endif
             @if ($k->keputusan)<div><div class="label">Keputusan</div>@include('partials.status', ['status' => $k->keputusan, 'label' => $k->keputusan === 'diterima' ? 'Di terima' : 'Di tolak'])</div>@endif
+            @if ($k->kriteria_hasil)<div><div class="label">Penilaian kriteria tertulis</div>
+                <ul class="space-y-1 text-sm">@foreach ($k->kriteria_hasil as $kh)<li class="rounded-lg bg-slate-50 px-3 py-1.5">{{ $kh['terpenuhi'] ? '✔' : '✘' }} {{ $kh['nama'] }}</li>@endforeach</ul></div>@endif
             @if ($k->catatan_penolakan)<div><div class="label">Catatan penolakan</div><p class="text-sm">{{ $k->catatan_penolakan }}</p></div>@endif
+            @if ($k->alternatif_penolakan)<div><div class="label">Alternatif untuk mahasiswa</div><p class="text-sm">{{ $k->alternatif_penolakan }}</p></div>@endif
             @foreach (['rekomendasi' => 'Rekomendasi Koorprodi', 'pengaturan' => 'Pengaturan Admin Akademik'] as $fld => $judul)
                 @if ($k->$fld)
                     <div><div class="label">{{ $judul }}</div>

@@ -7,6 +7,7 @@ use App\Models\MasaKprs;
 use App\Models\PenutupanPerwalian;
 use App\Models\SusulanKprs;
 use App\Services\KprsFlow;
+use App\Services\SiakadOtomatis;
 use App\Support\Bpmn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,7 +20,7 @@ class DosenWaliController extends Controller
     private const LANGKAH_PENUTUPAN = ['t32', 't33'];
     private const TERVALIDASI = ['tervalidasi', 'tervalidasi_susulan'];
 
-    public function __construct(private KprsFlow $flow)
+    public function __construct(private KprsFlow $flow, private SiakadOtomatis $siakad)
     {
     }
 
@@ -31,6 +32,17 @@ class DosenWaliController extends Controller
             'mahasiswa' => $u->bimbingan()->orderBy('name')->get(),
             'kasus' => KprsPengajuan::with(['mahasiswa', 'kelasTujuan.mataKuliah', 'masa'])
                 ->where('dosen_wali_id', $u->id)->latest('id')->get(),
+        ]);
+    }
+
+    /** S22 — daftar KPRS bimbingan yang menunggu / tertunda validasi (dari Siakad) */
+    public function tertunda(Request $request)
+    {
+        return view('dosen_wali.tertunda', [
+            'tertunda' => KprsPengajuan::with(['mahasiswa', 'kelasDipilih.mataKuliah', 'masa'])
+                ->where('dosen_wali_id', $request->user()->id)->where('status', 'berjalan')->where('posisi', 'T29')
+                ->orderByRaw('pengingat_dikirim_at IS NULL')->get(),
+            'masa' => MasaKprs::aktif(),
         ]);
     }
 
@@ -73,6 +85,12 @@ class DosenWaliController extends Controller
         $d = $r->validate(['catatan_tinjauan' => ['required', 'string', 'max:2000']]);
         $p->perwalian->update(['catatan_tinjauan' => $d['catatan_tinjauan'], 'ditinjau_at' => now()]);
         $this->flow->log('T2', $p, $r->user(), null, $d['catatan_tinjauan']);
+        if (SiakadOtomatis::aktif()) {
+            // TO-BE: meninjau kuota kelas & status KPRS mahasiswa langsung di Siakad
+            $kt = $p->kelasTujuan()->with('mataKuliah')->first();
+            $krs = \App\Models\RencanaStudi::where('mahasiswa_id', $p->mahasiswa_id)->where('masa_kprs_id', $p->masa_kprs_id)->count();
+            $p->perwalian->update(['catatan_tinjauan' => $d['catatan_tinjauan'] . "\n[Siakad] " . ($kt ? $kt->label() . ' kuota ' . $kt->terisi . '/' . $kt->kuota : '-') . '; KRS mahasiswa: ' . $krs . ' kelas; status KPRS: ' . $p->validasi_status]);
+        }
         $this->flow->posisi($p, 'T3');
 
         return 'Peninjauan tersimpan. Silakan berikan arahan / solusi perwalian.';
@@ -98,6 +116,9 @@ class DosenWaliController extends Controller
         $this->flow->wajibMasaTerbuka($p->masa);
         $p->update(['validasi_status' => 'tervalidasi', 'divalidasi_at' => now(), 'divalidasi_oleh' => $r->user()->id]);
         $this->flow->log('T29', $p, $r->user());
+        if (SiakadOtomatis::aktif()) {
+            $this->siakad->tindakLanjutValidasi($p, $r->user()); // S22/S23 bila validasi tertunda ditindaklanjuti
+        }
         $this->flow->pesan('T29', 'T30', $p, Bpmn::MAHASISWA, $p->mahasiswa_id, 'KPRS ' . $p->kode . ' telah divalidasi', 'Dosen Wali telah memvalidasi KPRS Anda.');
         $this->flow->posisi($p, 'T30');
 

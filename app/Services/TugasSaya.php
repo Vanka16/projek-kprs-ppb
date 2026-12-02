@@ -64,6 +64,10 @@ class TugasSaya
                 }
                 RekapPengaduan::where('status', 'disusun')->get()
                     ->each(fn ($r) => $items->push($this->item('T10', $r->kode, route('rekap.show', $r), $r->disusun_at)));
+                if (\App\Services\SiakadOtomatis::aktif()) {
+                    KeputusanPengaduan::with('rekap')->whereNotNull('notifikasi_dikirim_at')->where('keputusan', 'diterima')->whereNull('pengumuman')->get()
+                        ->each(fn ($k) => $items->push($this->item('S12', $k->rekap->kode . ' (opsional)', route('himatif.pengumuman'), $k->notifikasi_dikirim_at)));
+                }
                 KeputusanPengaduan::with('rekap')->where('status', 'berjalan')->whereIn('posisi', ['T20', 'T21', 'T22'])
                     ->get()->each(fn ($k) => $items->push($this->item($k->posisi, $k->rekap->kode, route('rekap.show', $k->rekap), $k->updated_at)));
                 break;

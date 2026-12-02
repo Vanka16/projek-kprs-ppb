@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\KeputusanPengaduan;
 use App\Models\RekapPengaduan;
 use App\Models\SusulanKprs;
+use App\Models\KriteriaPengaduan;
+use App\Models\TemplatePenolakan;
 use App\Services\KprsFlow;
+use App\Services\SiakadOtomatis;
 use App\Support\Bpmn;
 use App\Support\PengaturanKelas;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +20,7 @@ class KoorprodiController extends Controller
 {
     private const LANGKAH = ['t12', 'g2', 't13', 't14', 't15'];
 
-    public function __construct(private KprsFlow $flow)
+    public function __construct(private KprsFlow $flow, private SiakadOtomatis $siakad)
     {
     }
 
@@ -45,12 +48,29 @@ class KoorprodiController extends Controller
         return back()->with('success', $pesan);
     }
 
-    /** T12 — Melakukan Filtering & Analisis Kebutuhan Kelas */
+    /** T12 — Melakukan Filtering & Analisis Kebutuhan Kelas (TO-BE: S04 meninjau ringkasan + S05 kriteria tertulis) */
     private function t12(Request $r, KeputusanPengaduan $k): string
     {
         $this->flow->wajibPosisiKeputusan($k, 'T12');
-        $d = $r->validate(['analisis' => ['required', 'string', 'max:3000']]);
-        $k->update(['analisis' => $d['analisis'], 'analisis_at' => now()]);
+        $toBe = SiakadOtomatis::aktif();
+        $rules = ['analisis' => ['required', 'string', 'max:3000']];
+        if ($toBe) {
+            $rules['kriteria'] = ['required', 'array'];
+            $rules['kriteria.*'] = ['in:ya,tidak'];
+        }
+        $d = $r->validate($rules);
+        $upd = ['analisis' => $d['analisis'], 'analisis_at' => now()];
+
+        if ($toBe) {
+            $hasil = KriteriaPengaduan::aktifUrut()->map(fn ($kr) => [
+                'id' => $kr->id, 'nama' => $kr->nama, 'terpenuhi' => ($d['kriteria'][$kr->id] ?? 'tidak') === 'ya',
+            ])->all();
+            $upd['kriteria_hasil'] = $hasil;
+            $ok = collect($hasil)->where('terpenuhi', true)->count();
+            $this->flow->langkahKeputusan($k, 'S04', $r->user(), null, 'Batas keputusan: ' . $k->rekap->batas_keputusan_at?->format('d M Y H:i'));
+            $this->flow->langkahKeputusan($k, 'S05', $r->user(), null, "Kriteria terpenuhi {$ok}/" . count($hasil));
+        }
+        $k->update($upd);
         $this->flow->langkahKeputusan($k, 'T12', $r->user(), null, null, 'G2');
 
         return 'Analisis tersimpan. Silakan putuskan apakah pengaduan layak ditindaklanjuti.';
@@ -70,10 +90,33 @@ class KoorprodiController extends Controller
             : 'Pengaduan ditolak. Silakan tulis catatan penolakan.';
     }
 
-    /** T13 — Membuat Catatan Penolakan Pengaduan (message ke T20 HIMATIF; tanpa sequence flow keluar) */
+    /** T13 — Membuat Catatan Penolakan (TO-BE: S06 penolakan dengan templat → S07/S08 notifikasi otomatis ke mahasiswa) */
     private function t13(Request $r, KeputusanPengaduan $k): string
     {
         $this->flow->wajibPosisiKeputusan($k, 'T13');
+
+        if (SiakadOtomatis::aktif()) {
+            $d = $r->validate([
+                'template_id' => ['nullable', 'exists:template_penolakan,id'],
+                'catatan_penolakan' => ['nullable', 'string', 'max:3000'],
+                'alternatif_penolakan' => ['nullable', 'string', 'max:3000'],
+            ]);
+            $tpl = ! empty($d['template_id']) ? TemplatePenolakan::find($d['template_id']) : null;
+            $alasan = trim($d['catatan_penolakan'] ?? '') ?: ($tpl?->alasan ?? '');
+            $alt = trim($d['alternatif_penolakan'] ?? '') ?: ($tpl?->alternatif ?? '');
+            if ($alasan === '' || $alt === '') {
+                $this->flow->gagal('Alasan dan alternatif penolakan wajib diisi (pilih templat atau tulis sendiri).');
+            }
+            $k->update([
+                'catatan_penolakan' => $alasan, 'alternatif_penolakan' => $alt, 'template_penolakan_id' => $tpl?->id,
+                'catatan_penolakan_at' => now(),
+            ]);
+            $this->flow->langkahKeputusan($k, 'S06', $r->user(), null, "Alasan: {$alasan} | Alternatif: {$alt}");
+            $this->siakad->notifikasiPenolakan($k->fresh());
+
+            return 'Penolakan tersimpan. Siakad mengirim notifikasi penolakan & alternatif ke mahasiswa secara otomatis.';
+        }
+
         $d = $r->validate(['catatan_penolakan' => ['required', 'string', 'max:3000']]);
         $k->update(['catatan_penolakan' => $d['catatan_penolakan'], 'catatan_penolakan_at' => now()]);
         $this->flow->langkahKeputusan($k, 'T13', $r->user(), null, $d['catatan_penolakan'], 'T20');

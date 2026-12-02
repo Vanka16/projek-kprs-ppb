@@ -10,6 +10,7 @@ class Tampilan
         'dosen_wali' => ['soft' => 'bg-violet-50 text-violet-800 border-violet-200', 'solid' => 'bg-violet-600 text-white border-violet-600', 'head' => 'bg-violet-50 text-violet-900', 'dot' => 'bg-violet-500'],
         'himatif' => ['soft' => 'bg-emerald-50 text-emerald-800 border-emerald-200', 'solid' => 'bg-emerald-600 text-white border-emerald-600', 'head' => 'bg-emerald-50 text-emerald-900', 'dot' => 'bg-emerald-500'],
         'koorprodi' => ['soft' => 'bg-amber-50 text-amber-800 border-amber-200', 'solid' => 'bg-amber-600 text-white border-amber-600', 'head' => 'bg-amber-50 text-amber-900', 'dot' => 'bg-amber-500'],
+        'siakad' => ['soft' => 'bg-teal-50 text-teal-800 border-teal-200', 'solid' => 'bg-teal-600 text-white border-teal-600', 'head' => 'bg-teal-50 text-teal-900', 'dot' => 'bg-teal-500'],
         'admin_akademik' => ['soft' => 'bg-rose-50 text-rose-800 border-rose-200', 'solid' => 'bg-rose-600 text-white border-rose-600', 'head' => 'bg-rose-50 text-rose-900', 'dot' => 'bg-rose-500'],
     ];
 

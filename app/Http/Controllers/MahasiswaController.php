@@ -10,6 +10,7 @@ use App\Models\Perwalian;
 use App\Models\PresensiSivitas;
 use App\Models\RencanaStudi;
 use App\Services\KprsFlow;
+use App\Services\SiakadOtomatis;
 use App\Support\Bpmn;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,9 +20,9 @@ use Illuminate\Support\Str;
 /** Lane MAHASISWA: E1, T1, T4, G1, T5, T6, T8, T23, T24, T25, G4, T26, T28, T30, E3 (G3 otomatis). */
 class MahasiswaController extends Controller
 {
-    private const LANGKAH = ['t1', 't4', 'g1', 't5', 't6', 't8', 't23', 't24', 't25', 't26', 't28', 't30'];
+    private const LANGKAH = ['t1', 't4', 'g1', 't5', 't6', 't8', 't23', 't24', 's02', 't25', 't26', 't28', 't30'];
 
-    public function __construct(private KprsFlow $flow)
+    public function __construct(private KprsFlow $flow, private SiakadOtomatis $siakad)
     {
     }
 
@@ -85,6 +86,12 @@ class MahasiswaController extends Controller
             ]);
             $p->update(['kode' => sprintf('KPRS-%s-%04d', now()->format('Ymd'), $p->id)]);
             $this->flow->log('E1', $p, $u, null, 'Kendala: ' . ($d['jenis_kendala'] === 'bentrok' ? 'jadwal bentrok' : 'kelas penuh'));
+            if (SiakadOtomatis::aktif()) {
+                // TO-BE: Mengecek Kuota & Jadwal Kelas di Siakad (snapshot kuota saat pengajuan dibuat)
+                $kt = Kelas::with('mataKuliah')->find($d['kelas_tujuan_id']);
+                $this->flow->log('S01', $p, $u, null, $kt ? $kt->label() . ' (' . $kt->hari . ' ' . $kt->jam() . ') — kuota ' . $kt->terisi . '/' . $kt->kuota : null);
+                $p->update(['kuota_dicek_at' => now()]);
+            }
 
             return $p;
         });
@@ -172,6 +179,14 @@ class MahasiswaController extends Controller
 
         $this->flow->log($kode, $p, $r->user(), null, $p->fresh()->kelasDipilih?->label());
         $this->flow->log('G3', $p, $r->user(), null, 'KPRS tersimpan');
+
+        if (SiakadOtomatis::aktif()) {
+            // TO-BE: Siakad menyinkronkan KPRS ke presensi sivitas secara otomatis (tidak perlu cek / lapor manual)
+            $this->siakad->sinkronPresensi($p->fresh());
+            $this->flow->posisi($p, 'T28');
+
+            return 'KPRS tersimpan di Siakad dan otomatis tersinkron ke presensi sivitas. Silakan ajukan KPRS ke Dosen Wali.';
+        }
         $this->flow->posisi($p, 'T25');
 
         return 'KPRS tersimpan di Siakad. Silakan cek nama Anda di daftar presensi sivitas.';
@@ -193,6 +208,31 @@ class MahasiswaController extends Controller
         $this->flow->posisi($p, 'T7');
 
         return 'Pengaduan awal telah disampaikan ke HIMATIF.';
+    }
+
+    /** S02 — Mengisi Form Pengaduan Baku Terintegrasi Siakad (data otomatis terisi) → S03 rekap otomatis */
+    private function s02(Request $r, KprsPengajuan $p): string
+    {
+        abort_unless(SiakadOtomatis::aktif(), 404);
+        $this->flow->wajibPosisi($p, 'T6');
+        $d = $r->validate([
+            'mk_bentrok' => ['nullable', 'string', 'max:255', $p->jenis_kendala === 'bentrok' ? 'required' : 'nullable'],
+            'alasan' => ['required', 'string', 'max:2000'],
+        ]);
+        $kelas = $p->kelasTujuan()->with('mataKuliah')->first();
+
+        $g = Pengaduan::create([
+            'kprs_pengajuan_id' => $p->id, 'mahasiswa_id' => $p->mahasiswa_id, 'kelas_id' => $p->kelas_tujuan_id,
+            'saluran' => 'Form baku Siakad', 'isi_pengaduan_awal' => $d['alasan'], 'diajukan_at' => now(),
+            // data terisi otomatis dari Siakad
+            'nim' => $p->mahasiswa->nim_nip, 'kode_mk' => $kelas?->mataKuliah?->kode, 'nama_kelas' => $kelas?->nama_kelas,
+            'jenis_kendala' => $p->jenis_kendala, 'mk_bentrok' => $d['mk_bentrok'] ?? $p->mk_bentrok,
+            'alasan' => $d['alasan'], 'form_diisi_at' => now(), 'terintegrasi' => true,
+        ]);
+        $this->flow->log('S02', $p, $r->user(), null, 'Data otomatis terisi dari Siakad');
+        $this->siakad->rekapkan($g->load('pengajuan'));
+
+        return 'Pengaduan terkirim lewat form baku Siakad dan otomatis direkap per kelas untuk Koorprodi.';
     }
 
     /** T8 — Menerima & Mengisi Form Pengaduan Kendala */
@@ -269,6 +309,9 @@ class MahasiswaController extends Controller
         $p->update(['diajukan_validasi_at' => now()]);
         $this->flow->log('T28', $p, $r->user());
         $this->flow->pesan('T28', 'T29', $p, Bpmn::DOSEN_WALI, $p->dosen_wali_id, 'Pengajuan validasi KPRS ' . $p->kode, 'Mahasiswa ' . $r->user()->name . ' mengajukan KPRS untuk divalidasi.');
+        if (SiakadOtomatis::aktif()) {
+            $this->siakad->notifPengajuan($p->fresh(), $r->user()); // S15/S16 (+ S20/S21 bila menindaklanjuti pengingat)
+        }
         $this->flow->posisi($p, 'T29');
 
         return 'KPRS telah diajukan ke Dosen Wali. Menunggu hasil validasi.';
